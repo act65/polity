@@ -1,0 +1,31 @@
+# A housing co-op's monthly meeting. Nothing here says how the votes are counted.
+
+[[decision]]
+name = "colour"
+kind = "choice"
+options = ["ochre", "sea green", "brick", "leave it"]
+ask = "What colour should we paint the stairwell?"
+
+[[decision]]
+name = "works"
+kind = "fund"
+options = ["bike shed", "solar panels", "new boiler", "roof garden", "door buzzer"]
+cost = 4.0
+ask = "What should we spend the maintenance fund on?"
+
+[[decision]]
+name = "accounts"
+kind = "motion"
+needs = "any"
+ask = "Shall we open the treasurer's books this month?"
+
+[[decision]]
+name = "chair"
+kind = "motion"
+needs = "majority"
+ask = "Shall we elect a new chair?"
+
+[[decision]]
+name = "rent"
+kind = "dial"
+ask = "Should the monthly charge go up or down?"

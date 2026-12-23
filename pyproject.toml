@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "polity"
+version = "0.1.0"
+description = "Collective decisions as pure JAX functions: describe what has to be decided, pick a mechanism, count the ballots."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["jax>=0.4.30", "numpy>=1.24"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/polity"]
