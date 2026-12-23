@@ -4,7 +4,8 @@ Collective decisions as pure JAX functions. You describe **what** has to be deci
 and get back what was decided. The library doesn't know what the decisions are about, and it never
 acts on them: that is your program's job.
 
-It began as the political systems of [Ballot Bus](../../README.md), which is now one client of it.
+It began as the political systems of [Ballot Bus](https://github.com/act65/ballot-bus), which is now one client of
+it, and it supersedes `code/govern` in [govern-mechanisms](https://github.com/act65/govern-mechanisms).
 
 ## 1. What has to be decided: a schema
 
@@ -83,6 +84,8 @@ ballot of whatever kind the mechanism uses. `python examples/coop.py` holds one 
 - One mechanism covers the whole schema: all choices share a ballot and a count.
 - Every project in a fund costs the same.
 - Voters are myopic and honest. Nothing here simulates strategy.
+
+[FUTURE.md](FUTURE.md) has the larger questions a mechanism should answer and these seven don't.
 
 ## Tests
 
