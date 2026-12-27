@@ -30,6 +30,14 @@ Reasons and sources are in [`docs/MECHANISMS.md`](docs/MECHANISMS.md); the large
 - [ ] L  A step before the vote: deliberation, agenda
 - [ ] L  Constraints between decisions
 
+## Horizons (`horizon.py`, `agenda.py`)
+
+- [x] M  Votes on plans of several steps: `reach`, `binds`, and an agenda by lot or by design
+- [ ] S  Agendas: a chair, a petition with a threshold, whoever stakes most
+- [ ] M  Goals for plans, so that standing stakes and party platforms can pull on them (today they are on the slate's lines, which mean something else every round)
+- [ ] M  Recall: a way to reopen what is settled, by a bigger majority than settled it
+- [ ] M  Horizons for funds, not only choices
+
 ## Fixes
 
 - [x] S  Panels and senates always seated the same groups when there were more groups than seats

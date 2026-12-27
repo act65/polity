@@ -58,8 +58,8 @@ summary. ◌ From memory: check before citing. An older survey with formulas for
 
 ## 2. New slots
 
-[`FUTURE.md`](../FUTURE.md) has seven questions about what surrounds the vote (default, agenda, threshold, secrecy, amendment,
-boundary, executive). The review adds four about the vote itself.
+[`FUTURE.md`](../FUTURE.md) has eight questions about what surrounds the vote (default, agenda, threshold, secrecy, amendment,
+boundary, executive, horizon). The review adds four about the vote itself.
 
 1. **What kind of thing is decided?** A choice, a fund, a motion and a dial leave out a *division* (split 100% over n
    heads: moving phantoms), a *committee* (k of n: proportional approval, Phragmén) and an *order*. Division is the cheapest.

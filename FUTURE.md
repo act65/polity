@@ -1,7 +1,7 @@
-# Future work: seven more questions
+# Future work: eight more questions
 
 A primer, not a plan. A `Mechanism` answers seven questions, about how votes become a decision
-(`voters`, `weight`, `cost`, `ballot`, `count`, `budget`, `check`). These seven are about what surrounds the
+(`voters`, `weight`, `cost`, `ballot`, `count`, `budget`, `check`). These eight are about what surrounds the
 vote, and every polity answers each of them whether or not its designer noticed.
 
 They came out of Ballot Bus, a game in which a political system is a charter of nine answers (its own
@@ -11,14 +11,15 @@ every question below.
 | | Question | Some answers | Where it would go |
 |---|---|---|---|
 | 1 | What happens if nobody decides? | status quo, an official, a random member, ask again | an answer per `Decision`; today an undecided one is left to the caller |
-| 2 | Who sets the agenda? | anyone, a chair, a lot, a petition, a stake | new: a step before `Polity.decide` that fills in `Context.open` |
+| 2 | Who sets the agenda? | anyone, a chair, a lot, a petition, a stake | begun: `agenda.py` writes ballots of plans, by lot or by design. Not yet for a plain `Choice` |
 | 3 | How big a majority? | half, two-thirds, all; of those voting or of everyone | `Motion.needs`, which knows only `any` and `majority` |
 | 4 | Who can see your vote? | nobody, everybody, only afterwards, only your delegator | new: what `voters.py` gets to observe |
 | 5 | Can the rules change the rules? | never, by the same rule, by a harder one | new: a decision whose subject is the mechanism (static today: changing it recompiles) |
 | 6 | Who gets a vote at all? | all present, members, those affected, after a wait | `Context.present`, which the caller sets |
 | 7 | How is the executive hired and fired? | election, lot, appointment, recall, fixed term | the caller's business today; Ballot Bus's Operator is an example |
+| 8 | How far ahead does a vote reach, and how long does it bind? | one step or several; until the next vote, or for a term | **built:** `Horizon` |
 
-## The seven
+## The eight
 
 **1. The default.** When a vote ties, misses quorum or is never held, something still happens. Whoever
 owns that something has power in proportion to how often votes fail. `Polity.pick` breaks ties
@@ -56,6 +57,15 @@ against 73.7, 24 simulated days). Exit isn't automatically a cure.
 flowing back, and a job to keep. Voting well over a dishonest executive achieves little. The levers are
 selection, audit and removal. *First experiment:* a principal-agent model where voters split scarce
 attention between deciding and auditing.
+
+**8. The horizon.** A parliament elected for four years decides a bundle, and all of it is open again on election day; a vote at every step can't
+say "this, but only if that follows". `Horizon` has three dials for it: how many steps a vote covers, how many it settles, and who writes the
+ballot when there are too many plans to list. It touches question 6 as much as question 2: those who chose step four may have left by then, and those who have
+arrived are bound by it. Two things Ballot Bus found out: a designer of ballots that is told to lose little learns to steer, by leaving things off early questions; and one
+that works from what people usually want does worse than none. A rolling plan, or a fitted ballot (which settles less at once if in doubt), can also put a costly first step off for ever,
+whenever tomorrow looks as good as today. *First experiment:* reach 1 to 5 against binding 1 to 5, with voters who come and go at different rates, and a planner told the truth as the
+yardstick (`examples/walk.py` is a sketch of it). *Then with liars:* does it pay to put forward a plan you don't mean? *Relatives, unchecked:* time
+inconsistency (Kydland and Prescott 1977), multiple elections (Brams, Kilgour and Zwicker 1998), storable votes (Casella 2005).
 
 ## Two gaps of a different kind
 

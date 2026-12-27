@@ -85,6 +85,28 @@ vmapped and scanned.
 **What stays with you:** what happens when nobody decides, paying for what passed (support is a priority order, not
 a spending plan), the credit accounts, and who is present.
 
+## 4. How far ahead: a horizon
+
+Where decisions follow on from each other, a vote on one step at a time can't say "this, but only if that follows". A `Horizon` lets one vote cover a plan of several
+steps. It is separate from the mechanism, and any mechanism that votes on choices can count plans:
+
+```python
+horizon = polity.Horizon(reach=3, binds=1, agenda="lot")             # or polity.HORIZONS["rolling"]
+schema = polity.Schema(N, (polity.Choice("way", horizon.size(n)),))   # n ways on at every step
+```
+
+| | |
+|---|---|
+| `reach` | how many steps one vote covers |
+| `binds` | how many of them it settles. The rest is *meant*, and on the next ballot |
+| `agenda` | who writes the ballot: `all` plans are on it, voters drawn by `lot` put them forward, or it is `fitted` to lose little |
+
+`horizon.slate(...)` writes the ballot, `settle` and `advance` keep what is decided and not yet done, and `notice` is how many steps are always settled in
+advance. [`horizon.py`](src/polity/horizon.py) has the loop, and `python examples/walk.py` runs it: there, looking ahead pays
+while people stay, and no longer does once half of them leave at every step. Binding for all three steps costs more the faster they come and go.
+
+**Bring your own agenda** with `polity.agenda.register(name, writer)`. What a step means, and what a plan is worth to whom, stays with you.
+
 ## Simulated voters
 
 `polity.sincere(key, p, state, ctx, values)` turns what each option is worth to each voter into an honest
