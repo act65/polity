@@ -6,10 +6,12 @@
     count.py      ways of counting a ballot on one choice
     voters.py     simulated voters: values in, sincere ballots out
 """
-from .mechanism import NAMED, OPTIONS, Mechanism, Settings, legal
+from .count import register
+from .mechanism import EXTRA, NAMED, OPTIONS, Mechanism, Settings, counts, legal
 from .polity import KEEP, Ballot, Context, Outcome, Polity, State
 from .schema import Choice, Dial, Fund, Motion, Schema, load
 from .voters import Style, sincere
 
-__all__ = ["Ballot", "Choice", "Context", "Dial", "Fund", "KEEP", "Mechanism", "Motion", "NAMED", "OPTIONS", "Outcome",
-           "Polity", "Schema", "Settings", "State", "Style", "legal", "load", "sincere"]
+__all__ = ["Ballot", "Choice", "Context", "Dial", "EXTRA", "Fund", "KEEP", "Mechanism", "Motion", "NAMED", "OPTIONS", "Outcome",
+           "Polity", "Schema", "Settings", "State", "Style", "counts", "legal", "load", "register",
+           "sincere"]

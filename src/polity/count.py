@@ -6,6 +6,9 @@
 
 Each returns support f32[D]: the winner has the most, and all zeros means that
 nobody expressed anything (so the choice is still open).
+
+``COUNTERS`` says which rule settles which (count, ballot) pair; ``register`` adds one of your
+own, and a ``Mechanism`` can then name it. Nothing else in the library needs to know.
 """
 from __future__ import annotations
 
@@ -137,3 +140,89 @@ def equal_shares(approve, w, cost, budget):
 
     _, got = jax.lax.fori_loop(0, P, body, (have, jnp.zeros(P)))
     return got
+
+
+def eat(r, w, ok, capacity):
+    """Everyone eats their worst surviving option at the same speed (heavier ballots eat faster)
+    until all the capacity is gone; support is the round an option was finished in. Options level
+    at the bottom of a ballot (those it left out, say) are eaten together, each at a share of the speed.
+
+    SimultaneousVeto of Kizilkaya & Kempe (2023), with the weights ``w`` on voters and
+    ``capacity`` on options. Options finished in the last round are tied."""
+    D = r.shape[1]
+    w = w * ((r * ok) > 0).any(1)
+    w = w / jnp.maximum(w.sum(), 1e-9)
+    left = capacity * ok / jnp.maximum((capacity * ok).sum(), 1e-9)
+    eps = 2e-6                                       # float32: good for about 1e5 voters
+
+    def body(i, carry):
+        alive, left, support = carry
+        worst = jnp.where(alive, r, jnp.iinfo(jnp.int32).max).min(1, keepdims=True)
+        bottom = alive & (r == worst)
+        speed = w @ (bottom / jnp.maximum(bottom.sum(1, keepdims=True), 1))
+        time = jnp.where(alive & (speed > 0), left / jnp.maximum(speed, 1e-12), jnp.inf)
+        left = left - jnp.where(alive.any(), time.min(), 0.0) * speed
+        gone = alive & (speed > 0) & (left <= eps)
+        gone = jnp.where((left * alive).sum() <= eps, alive, gone)       # time is up: the rest are tied
+        return alive & ~gone, left, jnp.where(gone, i + 1.0, support)
+
+    _, _, support = jax.lax.fori_loop(0, D, body, (ok, left, jnp.zeros(D)))
+    return support * ok * (w.sum() > 0)
+
+
+def veto(r, w, ok):
+    """Veto by consumption (Ianovski & Kondratev 2021): every option is equally big. The winner is
+    in the proportional veto core (Moulin 1981), so a group with a share s of the vote can keep out
+    any s of the options that it agrees are the worst."""
+    return eat(r, w, ok, jnp.ones(r.shape[1]))
+
+
+def plurality_veto(r, w, ok):
+    """The same, but an option is as big as its share of first preferences (Kizilkaya & Kempe 2023).
+    No deterministic rule on rankings has a better worst case for total distance to the voters: 3."""
+    return eat(r, w, ok, first_preferences(r, w, ok))
+
+
+def split_cycle(r, w, ok):
+    """Condorcet, dropping the weakest win of every cycle (Holliday & Pacuit 2023): a beats b if its
+    margin is bigger than the strongest chain of wins leading back from b to a. Everything unbeaten is
+    tied for first, so near-ties are settled by lot more often than under Schulze's method."""
+    p = pairwise(r, w, ok)
+    margin = jnp.maximum(p - p.T, 0.0)
+
+    def body(k, s):
+        return jnp.maximum(s, jnp.minimum(s[:, k][:, None], s[k, :][None, :]))
+
+    chain = jax.lax.fori_loop(0, r.shape[1], body, margin)
+    beaten = ((margin > 0) & (margin > chain.T)).any(0)
+    return (2.0 - beaten) * ok * (((r * ok) > 0).any(1) @ w > 0)
+
+
+# ------------------------------------------------------------- which rule settles which ballot
+
+def _plain(f):
+    return lambda key, r, w, ok: f(r, w, ok)
+
+
+COUNTERS = {(count, ballot): f for f, count, ballots in (
+    (_plain(tally_sum), "most", ("single", "approval", "signed", "score", "standing")),
+    (_plain(borda), "most", ("ranked",)),
+    (irv, "runoff", ("ranked",)), (_plain(star), "runoff", ("score",)),
+    (_plain(schulze), "pairwise", ("ranked", "score")),
+    (_plain(median), "median", ("score",)),
+    (lottery, "lottery", ("single", "approval", "ranked")),
+    # --- not in ``mechanism.OPTIONS``: ask for these by name
+    (_plain(veto), "veto", ("ranked", "score")),
+    (_plain(plurality_veto), "plurality_veto", ("ranked", "score")),
+    (_plain(split_cycle), "split_cycle", ("ranked", "score")),
+) for ballot in ballots}
+
+
+def register(name: str, ballots, rule):
+    """Make ``rule(key, r, w, ok) -> support`` available as ``Mechanism(count=name)`` on these kinds
+    of ballot. Register before you build the ``Polity``; a name can't be given a second meaning."""
+    ballots = (ballots,) if isinstance(ballots, str) else tuple(ballots)
+    for ballot in ballots:
+        if (name, ballot) in COUNTERS or (name, ballot) == ("most", "market"):
+            raise ValueError(f"there is already a way to count {ballot!r} ballots called {name!r}")
+    COUNTERS.update({(name, ballot): rule for ballot in ballots})

@@ -146,3 +146,109 @@ def test_the_median_grade_ignores_how_extreme_the_extremes_are():
         reps = np.repeat(g, w * (g > 0).any(1), axis=0)
         low = np.sort(reps, 0)[(len(reps) - 1) // 2]     # lower median, by brute force
         assert low[got.argmax()] == low.max()
+
+
+# ------------------------------------------------------------------ vetoes, and Split Cycle
+
+def veto_core(r):
+    """By the definition (Moulin 1981): T blocks c if everyone in T prefers all of some set B to c,
+    and T may veto the rest: ceil(m |T| / n) - 1 >= m - |B|. Rows of r: higher is better."""
+    n, m = r.shape
+    core = set()
+    for c in range(m):
+        others = [x for x in range(m) if x != c]
+        blocked = any(-(-m * int((r[:, list(B)] > r[:, [c]]).all(1).sum()) // n) - 1 >= m - k
+                      for k in range(1, m) for B in itertools.combinations(others, k))
+        core |= set() if blocked else {c}
+    return core
+
+
+def winners(x):
+    return set(np.flatnonzero(np.array(x) == np.array(x).max()).tolist())
+
+
+def ref_eat(r, w, size):
+    """Exact fractions, one option finished at a time."""
+    from fractions import Fraction as F
+    left = {c: F(int(s), int(sum(size))) for c, s in enumerate(size)}
+    W = int(sum(w))
+    while True:
+        eating = {c: F(0) for c in left}
+        for ri, wi in zip(r, w):
+            eating[min(left, key=lambda c: ri[c])] += F(int(wi), W)
+        time = min(left[c] / v for c, v in eating.items() if v)
+        left = {c: x - time * eating[c] for c, x in left.items()}
+        if sum(left.values()) == 0:
+            return set(left)
+        left = {c: x for c, x in left.items() if x > 0 or not eating[c]}
+
+
+def strict(rng, n, m):
+    return np.array([rng.permutation(m) + 1 for _ in range(n)])
+
+
+def test_veto_picks_from_the_proportional_veto_core():
+    rng, smaller = np.random.default_rng(6), 0
+    for _ in range(150):
+        r = strict(rng, int(rng.integers(2, 12)), int(rng.integers(2, 6)))
+        m, core = r.shape[1], veto_core(r)
+        got = winners(count.veto(jnp.array(r), jnp.ones(len(r)), jnp.ones(m, bool)))
+        assert got <= core, (r, got, core)
+        smaller += len(core) < m
+    assert smaller > 50                                  # the core did rule something out
+
+
+def test_the_core_can_exclude_a_majority_favourite():
+    r = jnp.array([[4, 3, 2, 1], [4, 3, 2, 1], [1, 4, 3, 2]])     # Ianovski & Kondratev 2021, Prop. 10
+    assert veto_core(np.array(r)) == {1}
+    assert winners(count.veto(r, jnp.ones(3), jnp.ones(4, bool))) == {1}
+    assert winners(count.schulze(r, jnp.ones(3), jnp.ones(4, bool))) == {0}
+
+
+@pytest.mark.parametrize("rule", ["veto", "plurality_veto"])
+def test_eating_matches_exact_arithmetic(rule):
+    rng = np.random.default_rng(7)
+    for _ in range(80):
+        n, m = int(rng.integers(2, 30)), int(rng.integers(2, 7))
+        r, w = strict(rng, n, m), rng.integers(1, 4, n)
+        size = np.ones(m, int) if rule == "veto" else np.array([w[r[:, c] == m].sum() for c in range(m)])
+        got = getattr(count, rule)(jnp.array(r), jnp.array(w, jnp.float32), jnp.ones(m, bool))
+        assert winners(got) == ref_eat(r, w, size)
+
+
+def test_vetoes_ignore_closed_options_and_blank_ballots():
+    rng = np.random.default_rng(8)
+    for rule in (count.veto, count.plurality_veto, count.split_cycle):
+        for _ in range(20):
+            r = strict(rng, 7, 3)
+            alone = winners(rule(jnp.array(r), jnp.ones(7), jnp.ones(3, bool)))
+            wide = np.zeros((9, 5), int)
+            wide[:7, :3] = r
+            wide[:7, 4] = 9                              # everyone's favourite isn't on offer
+            ok = jnp.array([True, True, True, False, False])
+            assert winners(rule(jnp.array(wide), jnp.ones(9), ok)) == alone
+        assert not rule(jnp.zeros((4, 3), int), jnp.ones(4), jnp.ones(3, bool)).any()
+
+
+def test_split_cycle_drops_the_weakest_win_of_every_cycle():
+    rng, cycles = np.random.default_rng(9), 0
+    for _ in range(80):
+        r, w, ok = random_ballots(rng, n=7, D=4)
+        P, live = ref_pairs(r, w, ok), np.flatnonzero(ok)
+        M = P - P.T
+        lost = set()
+        for a, b in itertools.permutations(live, 2):
+            weakest = []                                 # of each simple cycle a -> b -> ... -> a
+            rest = [x for x in live if x not in (a, b)]
+            for k in range(len(rest) + 1):
+                for mid in itertools.permutations(rest, k):
+                    path = [a, b, *mid, a]
+                    links = [M[x, y] for x, y in zip(path, path[1:])]
+                    if min(links) > 0:
+                        weakest.append(min(links))
+            if M[a, b] > 0 and all(M[a, b] > x for x in weakest):
+                lost.add(b)
+            cycles += bool(weakest)
+        if r.any():
+            assert winners(count.split_cycle(jnp.array(r), jnp.array(w), jnp.array(ok))) == set(live) - lost
+    assert cycles > 0

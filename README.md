@@ -50,8 +50,19 @@ polity.Mechanism(weight="liquid", cost="quadratic", ballot="signed")  # or answe
 
 Seven questions: `voters`, `weight`, `cost`, `ballot`, `count`, `budget`, `check`. The answers are listed in
 [`mechanism.py`](src/polity/mechanism.py). `Mechanism.problem()` says why a combination can't work, and
-`legal()` lists those that can. Two more fields name decisions: `closed` (not put to the vote) and `by_lot`
+`legal()` lists those that can. `polity.EXTRA` has named systems that count in ways not on the standing menu, such as the proportional veto core.
+Two more fields name decisions: `closed` (not put to the vote) and `by_lot`
 (motions of which one, drawn at random, passes anyway). `Settings` holds the numbers: quorum, term, jury size and so on.
+
+**Bring your own count.** A counting rule is a function from ballots to support, and registering one is enough to use it anywhere:
+
+```python
+polity.register("antiplurality", "ranked", lambda key, r, w, ok: (w @ (r > 1)) * ok)      # fewest last places
+polity.Mechanism(ballot="ranked", count="antiplurality")
+```
+
+New answers never join `polity.OPTIONS` or `legal()` by themselves, because clients build menus from those;
+`legal(polity.counts())` has them all.
 
 ## 3. A round
 
@@ -85,7 +96,12 @@ ballot of whatever kind the mechanism uses. `python examples/coop.py` holds one 
 - Every project in a fund costs the same.
 - Voters are myopic and honest. Nothing here simulates strategy.
 
-[FUTURE.md](FUTURE.md) has the larger questions a mechanism should answer and these seven don't.
+## Where it's going, and what it's for
+
+* [`docs/MECHANISMS.md`](docs/MECHANISMS.md): a review of mechanisms it doesn't have yet, and patterns that would generate more.
+* [`TODO.md`](TODO.md): what to build next. [`FUTURE.md`](FUTURE.md): the questions about what surrounds a vote.
+* [`polity-lab`](https://github.com/act65/polity-lab), a repository of its own: what each mechanism is like. Properties with definitions, how they
+  scale, famous paradoxes as worked examples, and a page to explore every legal mechanism.
 
 ## Tests
 

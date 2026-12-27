@@ -343,10 +343,12 @@ class Polity:
         N, m, st = self.N, self.mechanism, self.settings
         if m.senate or m.voters == "panel":
             G, g = self.schema.n_groups, self.groups
-            # the k-th member of every group's random order; groups take turns until the panel is full
+            # the k-th member of every group's random order; groups take turns, in an order that is
+            # also drawn by lot, until the panel is full
             lot = jax.random.uniform(key, (N,)) + ~present
             order = ((g[None, :] == g[:, None]) & (lot[None, :] < lot[:, None])).sum(1)
-            pick = jnp.argsort(order * G + g + ~present * N * G)[:st.panel_size]
+            turn = jax.random.permutation(jax.random.fold_in(key, 1), G)
+            pick = jnp.argsort(order * G + turn[g] + ~present * N * G)[:st.panel_size]
         else:
             drawn = jax.random.choice(key, N, (N,), replace=False)
             size = 1 if m.voters == "dictator" else min(st.jury_size, N)
@@ -450,12 +452,7 @@ class Polity:
             wt = wt * jnp.maximum(state.owed, 0.0)
         if m.ballot == "market":
             return self.prices(r) * ok * (r != 0).any()
-        if m.count == "runoff":
-            return count.irv(key, r, wt, ok) if m.ballot == "ranked" else count.star(r, wt, ok)
-        if m.count == "lottery":
-            return count.lottery(key, r, wt, ok)
-        total = count.borda if m.ballot == "ranked" else count.tally_sum
-        return {"pairwise": count.schulze, "median": count.median}.get(m.count, total)(r, wt, ok)
+        return count.COUNTERS[m.count, m.ballot](key, r, wt, ok)
 
     def _checked(self, support: dict, state: State, ballot: Ballot, ctx: Context) -> Outcome:
         """Failing a quorum or a double majority leaves a question undecided; an objection or a

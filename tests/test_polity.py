@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import polity
-from polity import KEEP, NAMED, OPTIONS, Choice, Dial, Fund, Mechanism, Motion, Polity, Schema, Settings, legal, load, sincere
+from polity import EXTRA, KEEP, NAMED, OPTIONS, Choice, Dial, Fund, Mechanism, Motion, Polity, Schema, Settings, legal, load, sincere
 
 KEY = jax.random.PRNGKey(0)
 COOP = Path(__file__).parents[1] / "examples" / "coop.toml"
@@ -92,6 +92,24 @@ def test_a_mechanism_must_work_and_fit_the_schema():
         with pytest.raises(ValueError):
             Polity(TOWN, bad)
     assert all(m.problem() is None for m in NAMED.values()) and set(NAMED.values()) <= set(legal())
+
+
+def test_new_ways_to_count_stay_off_the_standing_menu():
+    menu = legal()
+    assert {m.count for m in menu} == set(OPTIONS["count"]) and not set(EXTRA.values()) & set(menu)
+    assert set(EXTRA.values()) <= set(legal(polity.counts())) and set(menu) < set(legal(polity.counts()))
+    assert Mechanism(ballot="single", count="veto").problem() and Mechanism(count="nonsense").problem()
+
+
+def test_you_can_bring_your_own_count():
+    if "antiplurality" not in polity.counts():
+        polity.register("antiplurality", "ranked", lambda key, r, w, ok: (w @ (r > 1).astype(jnp.float32)) * ok)
+    p = Polity(Schema(3, (Choice("film", 3),)), Mechanism(ballot="ranked", count="antiplurality"))
+    b = p.blank()._replace(marks={"film": jnp.array([[3, 2, 1], [3, 2, 1], [1, 2, 3]])})
+    _, out, _ = p.decide(KEY, p.init(KEY), b, p.context())
+    assert out.support["film"].tolist() == [2, 3, 1]              # nobody's worst
+    with pytest.raises(ValueError, match="already"):
+        polity.register("most", ("approval",), None)
 
 
 # ------------------------------------------------------------------ every kind of decision
@@ -182,6 +200,25 @@ def test_delegations_carry_votes_from_the_next_round():
     assert p.weights(s, p.context())[:4].tolist() == [3, 0, 0, 1]
 
 
+@pytest.mark.parametrize("name", ["panel", "bicameral"])
+def test_every_group_gets_its_turn_on_a_panel(name):
+    groups = tuple(i // 4 for i in range(20))                     # five groups of four, for three seats
+    p = Polity(Schema(20, (Choice("x", 2),), groups), NAMED[name])
+    here = jnp.arange(20) != 0
+
+    def draw(present):
+        office = jax.vmap(lambda k: p.new_office(k, present))(jax.random.split(KEY, 3000))
+        return np.array(office).reshape(3000, 5, 4)
+    seats = draw(jnp.ones(20, bool))
+    assert (seats.sum((1, 2)) == 3).all() and seats.sum(2).max() == 1           # full, and spread out
+    assert np.allclose(seats.any(2).mean(0), 3 / 5, atol=0.04)                  # every group equally often
+    assert np.allclose(seats.mean(0), 3 / 20, atol=0.03)                        # and every member of it
+    seven = Polity(p.schema, p.mechanism, Settings(panel_size=7))
+    many = np.array(jax.vmap(lambda k: seven.new_office(k, here))(jax.random.split(KEY, 200))).reshape(200, 5, 4).sum(2)
+    assert (many.sum(1) == 7).all() and many.min() == 1 and many.max() == 2     # nobody has two before all have one
+    assert not draw(here)[:, 0, 0].any()                                        # absentees aren't drawn
+
+
 def test_losers_are_owed_more_until_they_win():
     p = Polity(Schema(3, (Choice("film", 2),)), NAMED["perpetual"])
     b = p.blank()._replace(marks={"film": jnp.array([[1, 0], [1, 0], [0, 1]])})
@@ -224,7 +261,7 @@ def play(p, key, rounds=6):
 LEGAL = [m for m in legal() if m.voters != "nobody"]
 
 
-@pytest.mark.parametrize("m", [*NAMED.values(), *(LEGAL[i * 7919 % len(LEGAL)] for i in range(24))],
+@pytest.mark.parametrize("m", [*NAMED.values(), *EXTRA.values(), *(LEGAL[i * 7919 % len(LEGAL)] for i in range(24))],
                          ids=lambda m: "-".join(getattr(m, f) for f in OPTIONS))
 def test_every_mechanism_runs_any_schema(m):
     p = Polity(TOWN, m)
@@ -236,7 +273,7 @@ def test_every_mechanism_runs_any_schema(m):
 @pytest.mark.parametrize("kind", [Choice("only", 3), Choice("only", 1), Fund("only", 2), Motion("only"), Dial("only")],
                          ids=["choice", "one option", "fund", "motion", "dial"])
 def test_a_schema_can_be_a_single_decision(kind):
-    for m in NAMED.values():
+    for m in (*NAMED.values(), *EXTRA.values()):
         p = Polity(Schema(6, (kind,)), m)
         ctx, s = p.context(credits=jnp.full(6, 9)), p.init(KEY)
         b = sincere(KEY, p, s, ctx, {"only": jnp.ones((6, kind.n)) + jnp.arange(kind.n)})

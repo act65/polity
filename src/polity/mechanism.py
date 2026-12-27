@@ -16,7 +16,8 @@
     turns out) | standing (a long-run pull toward goals: conviction voting, platforms)
 * ``count``: how do ballots settle a choice?
     most | runoff (Hare on ranks, STAR on grades) | pairwise (Condorcet, by Schulze's
-    method) | median (majority judgement) | lottery (one ballot, drawn)
+    method) | median (majority judgement) | lottery (one ballot, drawn); and by name only (see
+    ``OPTIONS``) veto | plurality_veto | split_cycle | whatever you ``count.register``
 * ``budget``: which projects get funded?
     net (support minus opposition) | equal_shares (everyone holds 1/n of the budget) |
     conviction (support that builds up while it lasts) | platform (what the parties stand for)
@@ -37,6 +38,10 @@ import functools
 import itertools
 from dataclasses import dataclass
 
+from . import count as counting
+
+# The standing menu. Clients build their own menus from it, so new answers don't go in here
+# unasked: a count can be any name in ``count.COUNTERS``.
 OPTIONS = {
     "voters": ("all", "jury", "panel", "dictator", "parties", "nobody"),
     "weight": ("one", "coins", "liquid", "owed"),
@@ -46,10 +51,6 @@ OPTIONS = {
     "budget": ("net", "equal_shares", "conviction", "platform"),
     "check": ("none", "quorum", "groups", "consensus", "senate"),
 }
-# which counts make sense of which ballots
-COUNTS = {"single": ("most", "lottery"), "approval": ("most", "lottery"), "signed": ("most",),
-          "score": ("most", "runoff", "pairwise", "median"), "ranked": ("most", "runoff", "pairwise", "lottery"),
-          "market": ("most",), "standing": ("most",)}
 OFFICES = ("jury", "panel", "dictator")     # a few hold office; State.office says who
 
 
@@ -86,7 +87,7 @@ class Mechanism:
     def problem(self):
         """Why this combination can't work, or None."""
         for name, options in OPTIONS.items():
-            if getattr(self, name) not in options:
+            if getattr(self, name) not in options and not (name == "count" and self.count in counts()):
                 return f"Unknown {name} rule {getattr(self, name)!r}."
         if self.voters == "nobody":
             if self != Mechanism(voters="nobody", by_lot=self.by_lot, closed=self.closed):
@@ -104,7 +105,7 @@ class Mechanism:
             return "Conviction voting covers choices and budgets together, or neither."
         if self.budget == "conviction" and (self.weight, self.cost, self.check) != ("one", "free", "none"):
             return "Conviction voting has its own currency: everyone stakes the same tokens, and time is the check."
-        if self.count not in COUNTS[self.ballot]:
+        if (self.count, self.ballot) not in counting.COUNTERS and (self.count, self.ballot) != ("most", "market"):
             return "That way of counting can't be used on that kind of ballot."
         if self.weight == "liquid" and self.voters != "all":
             return "Votes can only be delegated where everyone may vote."
@@ -145,10 +146,17 @@ class Settings:
     quorum: float = 0.2                 # share of the voting weight that must touch a question
 
 
+def counts():
+    """Every way of counting there is a name for, registered ones included."""
+    return tuple(dict.fromkeys(name for name, _ in counting.COUNTERS))
+
+
 @functools.lru_cache(maxsize=None)
-def legal():
-    """Every combination of answers that works, in a fixed order."""
-    return tuple(m for m in (Mechanism(*x) for x in itertools.product(*OPTIONS.values())) if m.problem() is None)
+def legal(counts=OPTIONS["count"]):
+    """Every combination of answers that works, in a fixed order. By default only those on the
+    standing menu: ``legal(polity.counts())`` for all."""
+    menu = OPTIONS | {"count": counts}
+    return tuple(m for m in (Mechanism(*x) for x in itertools.product(*menu.values())) if m.problem() is None)
 
 
 NAMED = {
@@ -181,4 +189,11 @@ NAMED = {
     "bicameral": Mechanism(voters="parties", ballot="standing", budget="platform", check="senate"),
     "double_majority": Mechanism(check="groups"),
     "consensus": Mechanism(ballot="signed", check="consensus"),
+}
+
+# Named systems that use counts from outside the standing menu.
+EXTRA = {
+    "veto": Mechanism(ballot="ranked", count="veto"),
+    "plurality_veto": Mechanism(ballot="ranked", count="plurality_veto"),
+    "split_cycle": Mechanism(ballot="ranked", count="split_cycle"),
 }
